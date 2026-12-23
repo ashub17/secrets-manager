@@ -1,0 +1,10 @@
+/target
+
+# Never commit vaults, password exports or environment files.
+*.vault
+*.vault.tmp
+*.vault.lock
+*.csv
+.env
+.env.*
+*.env
