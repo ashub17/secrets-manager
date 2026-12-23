@@ -146,6 +146,36 @@ impl App {
         self.modal = Some(modal);
     }
 
+    /// Asks whether the browser extension may have logins. Kept apart from the
+    /// other dialogs so that it can't replace one that's open.
+    pub(super) fn show_browser_request(&mut self, ctx: &egui::Context) {
+        if self.modal.is_some() || !self.browser.is_asking() {
+            return;
+        }
+        egui::Modal::new("browser".into())
+            .frame(Frame::popup(&ctx.style()).inner_margin(Margin::same(20)))
+            .show(ctx, |ui| {
+                ui.set_width(360.0);
+                ui.heading("Connect your browser?");
+                ui.add_space(8.0);
+                ui.label(
+                    "The Secrets Manager extension wants to fill in your logins. It can get \
+                     the ones saved for a page while the vault is unlocked, until you close \
+                     this app.",
+                );
+                ui.label("If you didn't just click the extension, don't allow it.");
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.add(primary_button(ui, "Allow")).clicked() {
+                        self.browser.decide(true);
+                    }
+                    if ui.button("Don't allow").clicked() {
+                        self.browser.decide(false);
+                    }
+                });
+            });
+    }
+
     /// Carries out a dialog. An error keeps it open.
     fn confirm_modal(&mut self, modal: &mut Modal) -> Result<(), String> {
         let vault = self.vault.as_mut().ok_or("The vault is locked.")?;
@@ -277,6 +307,7 @@ impl App {
             }
         };
         self.modal_error = None;
+        self.share_logins();
         self.set_status(done, false);
         Ok(())
     }

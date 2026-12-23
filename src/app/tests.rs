@@ -438,3 +438,57 @@ fn shows_a_filled_vault() {
     click(&mut h, "Login");
     assert!(h.state().draft.is_some());
 }
+
+/// Speaks to the app the way the browser helper does.
+#[cfg(windows)]
+#[test]
+fn browser_gets_a_login_once_allowed() {
+    use crate::wire::{read_message, write_message};
+
+    let (mut h, _dir) = start_with(Theme::Light, "New folder", "Home");
+    let pipe = format!(r"\\.\pipe\smtest-{:x}", vault::new_id().unwrap());
+    let ctx = h.ctx.clone();
+    h.state_mut().serve_browser(&ctx, &pipe);
+    let ask = |kind: &str| {
+        let request = format!(r#"{{"type":"{kind}","url":"https://example.com/in","id":"7"}}"#);
+        let mut app = File::options().read(true).write(true).open(&pipe).unwrap();
+        write_message(&mut app, request.as_bytes()).unwrap();
+        String::from_utf8(read_message(&mut app).unwrap().to_vec()).unwrap()
+    };
+
+    let project = data(&h).projects[0].id;
+    let mut entry = Entry::new(7, Kind::Password);
+    entry.name = "Example".into();
+    entry.username = "me".into();
+    entry.secret = "hunter2".into();
+    entry.url = "example.com".into();
+    h.state_mut()
+        .save("", |d| d.put_entry(project, entry, vault::now()));
+
+    assert_eq!(ask("find"), r#"{"status":"approve"}"#);
+    h.run();
+    shot(&mut h, "browser-request");
+    click(&mut h, "Don't allow");
+    assert!(h.query_by_label("Connect your browser?").is_none());
+    assert_eq!(ask("get"), r#"{"status":"approve"}"#);
+    h.run();
+    click(&mut h, "Allow");
+    assert_eq!(
+        ask("find"),
+        r#"{"status":"found","logins":[{"id":"7","name":"Example","username":"me"}]}"#
+    );
+    assert_eq!(
+        ask("get"),
+        r#"{"status":"login","username":"me","password":"hunter2"}"#
+    );
+
+    // Deleting a folder takes its logins away from the browser too.
+    h.state_mut()
+        .apply(&ctx, Action::Open(Modal::TrashProject(project)));
+    h.run();
+    click(&mut h, "Move all to trash");
+    assert_eq!(ask("get"), r#"{"status":"missing"}"#);
+
+    click(&mut h, "Lock");
+    assert_eq!(ask("find"), r#"{"status":"locked"}"#);
+}

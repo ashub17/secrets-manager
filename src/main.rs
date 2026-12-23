@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod browser;
 mod clipboard;
 mod date;
 mod dotenv;
@@ -10,6 +12,8 @@ mod import;
 mod model;
 mod sites;
 mod vault;
+#[cfg(windows)]
+mod wire;
 
 use std::path::PathBuf;
 
@@ -60,6 +64,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Secrets Manager",
         options,
-        Box::new(|cc| Ok(Box::new(app::App::new(&cc.egui_ctx, vault_path())))),
+        Box::new(|cc| {
+            #[cfg_attr(not(windows), allow(unused_mut))]
+            let mut app = app::App::new(&cc.egui_ctx, vault_path());
+            #[cfg(windows)]
+            app.serve_browser(&cc.egui_ctx, &wire::pipe_name());
+            Ok(Box::new(app))
+        }),
     )
 }

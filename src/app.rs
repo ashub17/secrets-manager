@@ -15,6 +15,7 @@ use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, ScrollArea, Ui}
 use egui_commonmark::CommonMarkCache;
 use zeroize::{Zeroize, Zeroizing};
 
+use crate::browser::Bridge;
 use crate::clipboard::{CLEAR_AFTER, SecretClipboard};
 use crate::model::{Data, Doc, Entry, Environment, Kind, Project, Space};
 use crate::vault::{self, MIN_PASSWORD_CHARS, Vault};
@@ -106,6 +107,7 @@ pub struct App {
     instance: Result<File, String>,
     vault: Option<Vault>,
     clipboard: SecretClipboard,
+    browser: Bridge,
     last_activity: Instant,
 
     // Lock screen
@@ -138,6 +140,7 @@ impl App {
             path,
             vault: None,
             clipboard: SecretClipboard::default(),
+            browser: Bridge::default(),
             last_activity: Instant::now(),
             password: Secret::default(),
             confirm: Secret::default(),
@@ -157,8 +160,37 @@ impl App {
         }
     }
 
+    /// Lets the browser extension ask for logins while the vault is unlocked.
+    #[cfg(windows)]
+    pub fn serve_browser(&mut self, ctx: &egui::Context, pipe: &str) {
+        // Another window already has the vault, and answers for it.
+        if self.instance.is_err() {
+            return;
+        }
+        let (ctx, browser) = (ctx.clone(), self.browser.clone());
+        let wake = move || {
+            if browser.is_asking() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Informational,
+                ));
+            }
+            ctx.request_repaint();
+        };
+        if let Err(e) = self.browser.listen(pipe, wake) {
+            self.unlock_error = Some(format!("The browser extension won't work: {e}"));
+        }
+    }
+
+    /// Call after any change, so the extension sees the same logins.
+    fn share_logins(&self) {
+        if let Some(vault) = &self.vault {
+            self.browser.share(vault.data());
+        }
+    }
+
     fn lock(&mut self, ctx: &egui::Context) {
         self.vault = None;
+        self.browser.lock();
         self.draft = None;
         self.modal = None;
         self.modal_error = None;
@@ -190,6 +222,7 @@ impl App {
         };
         match vault.update(change) {
             Ok(()) => {
+                self.share_logins();
                 self.set_status(done, false);
                 true
             }
@@ -281,6 +314,8 @@ impl App {
                     _ => View::Favorites,
                 };
                 self.vault = Some(vault);
+                self.share_logins();
+                self.browser.keep_until(self.last_activity + LOCK_AFTER);
                 self.unlock_error = None;
                 self.password.zeroize();
                 self.confirm.zeroize();
@@ -401,6 +436,7 @@ impl App {
             self.apply(ctx, action);
         }
         self.show_modal(ctx);
+        self.show_browser_request(ctx);
     }
 
     fn apply(&mut self, ctx: &egui::Context, action: Action) {
@@ -579,6 +615,7 @@ impl eframe::App for App {
             } else {
                 if ctx.input(|i| !i.events.is_empty()) {
                     self.last_activity = Instant::now();
+                    self.browser.keep_until(self.last_activity + LOCK_AFTER);
                 }
                 ctx.request_repaint_after(LOCK_AFTER.saturating_sub(self.last_activity.elapsed()));
             }

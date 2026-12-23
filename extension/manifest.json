@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Secrets Manager",
+  "version": "0.1.0",
+  "description": "Fills in logins from the Secrets Manager app on this computer.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkqXQxxqCCza8RjZD6fen2KeBb7j2321/+rsYXq8QEiT2l09RFX4++7E8YbGBwjc0jOzFLMS9HsWfgPkmkQxiNgKWJJIo5/b5yvZsr2NW+ppdL83EOqBFgbUUReoCRYwUPFVTMvj2yevFO6GeyILREpt559JVbtojtcAgyZ6N2kC+ZyxIah4QBWRs8vWcAvPsumBCXz+w+FXgCIIRcuig+2qgw87CAg1Kb0GGza56H2PgQGBuAmiQl+5TFe6oUraO+M4sJnTSbUAEE0NYwKybMR3KuezmIzd0bY8x42ntlyYmrk9we/MMMcMj1hud14NL1HvNBWyAG6q5pZcV/4g8vwIDAQAB",
+  "minimum_chrome_version": "116",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Fill in a login"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": [
+    "nativeMessaging",
+    "activeTab",
+    "scripting"
+  ]
+}

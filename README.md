@@ -15,9 +15,10 @@ A desktop app that keeps your personal logins and your project secrets in one en
 - **Environments** let development, staging and production have different values under the same name.
 - **Documents** are Markdown pages stored next to the secrets they mention.
 - **Import and export**: password exports (CSV) from browsers and password managers, and `.env` files.
+- **Chrome extension** (Windows only) that fills in a login when you click it.
 - **History and trash**: the last 20 values of each item are kept, and deleted things can be restored.
 
-It does not have browser autofill, two-factor codes, sync or sharing.
+It does not fill in logins by itself, save new ones from the browser, or have two-factor codes, sync or sharing.
 
 ## Install
 
@@ -60,6 +61,16 @@ Choose **Add > Document** and write in Markdown. Type `[[ITEM NAME]]` to link to
 
 ![A setup guide that links to two secrets](docs/document.png)
 
+### Fill in logins from Chrome
+
+This works on Windows only so far.
+
+1. Run `cargo build --release`, then `target\release\secrets-manager-browser.exe --install`. This tells Chrome where to find the helper program that connects the extension to the app. Run it again if you move the program, or with `--uninstall` to undo it.
+2. In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder.
+3. With the app open and unlocked, go to a sign-in page and click the extension. The first time, choose **Allow** in the app's window, then click the extension again.
+
+Pick a login to fill it in. Only logins whose website has exactly the same host as the page are offered, so one saved for `example.com` isn't offered on `login.example.com`. The page must use HTTPS. Sign-in forms embedded from another page aren't filled in.
+
 ## Your vault file
 
 | System  | Location |
@@ -81,10 +92,11 @@ To use a different file, set the `SECRETS_MANAGER_VAULT` environment variable to
 - Each save writes a new file and then swaps it in, so a crash can't leave a half-written vault.
 - The vault locks after 5 minutes without input. Unsaved edits are discarded.
 - Copied values are cleared from the clipboard after 30 seconds, on lock and on exit, unless you've copied something else. On Windows they also stay out of clipboard history and cloud sync.
+- The browser extension never sees your master password or the vault. The app gives it only logins saved for the page you're on, only while unlocked, and only after you allow it, which you do again each time you start the app. Using the extension doesn't put off the 5-minute lock.
 
 **What doesn't**
 
-- Malware running under your account can read what you can while the vault is unlocked.
+- Malware running under your account can read what you can while the vault is unlocked. Once you allow the browser extension, such a program could ask the app for logins in the same way.
 - Secrets are wiped from memory where practical, but the interface library and the system may leave copies behind.
 - A weak master password can be guessed by someone who has your vault file.
 
@@ -108,6 +120,9 @@ The interface tests run without opening a window. One further test uses the real
 | [`src/model.rs`](src/model.rs) | What a vault holds, history and trash |
 | [`src/import.rs`](src/import.rs), [`src/dotenv.rs`](src/dotenv.rs) | CSV and `.env` files |
 | [`src/clipboard.rs`](src/clipboard.rs), [`src/generator.rs`](src/generator.rs) | Clipboard clearing and password generation |
+| [`src/browser.rs`](src/browser.rs), [`src/wire.rs`](src/wire.rs) | Answering the browser extension |
+| [`src/bin/secrets-manager-browser.rs`](src/bin/secrets-manager-browser.rs) | The helper Chrome runs to reach the app |
+| [`extension/`](extension) | The Chrome extension |
 | [`src/sites.rs`](src/sites.rs) | The list of popular websites |
 | [`src/app.rs`](src/app.rs), [`src/app/`](src/app) | The interface, built with [egui](https://github.com/emilk/egui) |
 
